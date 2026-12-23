@@ -955,7 +955,7 @@ function Tab:AddChart(options)
 			text:Destroy()
 		end
 		table.clear(axisLabels)
-		local n = math.min(#labels, 6)
+		local n = math.min(#labels, 7)
 		for i = 1, n do
 			local index = n > 1 and math.floor((i - 1) * (#labels - 1) / (n - 1) + 1.5) or 1
 			local t = n > 1 and (i - 1) / (n - 1) or 0
