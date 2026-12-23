@@ -1,6 +1,6 @@
 --[[
 	Nova UI Library
-	สไตล์ Untitled UI: การ์ดมุมมน เส้นขอบบาง สีหลักม่วง
+	สไตล์ Untitled UI: การ์ดมุมมน เส้นขอบบาง เปลี่ยนธีมได้
 	วิธีใช้อยู่ใน README.md
 ]]
 
@@ -13,30 +13,6 @@ local Nova = { Version = "1.0.0" }
 
 local rgb = Color3.fromRGB
 
-local Themes = {
-	Dark = {
-		bg = rgb(12, 14, 18),
-		card = rgb(22, 25, 32),
-		control = rgb(31, 35, 44),
-		border = rgb(44, 49, 61),
-		text = rgb(240, 242, 245),
-		muted = rgb(148, 155, 168),
-		success = rgb(50, 213, 131),
-		danger = rgb(249, 112, 102),
-	},
-	Light = {
-		bg = rgb(249, 250, 251),
-		card = rgb(255, 255, 255),
-		control = rgb(242, 244, 247),
-		border = rgb(228, 231, 236),
-		text = rgb(16, 24, 40),
-		muted = rgb(102, 112, 133),
-		success = rgb(7, 148, 85),
-		danger = rgb(217, 45, 32),
-	},
-}
-
-local DEFAULT_ACCENT = rgb(127, 86, 217)
 local FONT, FONT_MEDIUM, FONT_BOLD = Enum.Font.Gotham, Enum.Font.GothamMedium, Enum.Font.GothamBold
 
 ---------------------------------------------------------------- helpers
@@ -59,6 +35,53 @@ local function new(class, props, children)
 	end
 	inst.Parent = parent
 	return inst
+end
+
+-- ธีมเป็นแค่ตารางสี ไม่สร้าง instance เพิ่ม จึงไม่กินทรัพยากรตอนใช้งาน
+local Themes, ThemeOrder = {}, {}
+
+-- สีใส่เป็น hex ตามลำดับ: พื้นหลัง, การ์ด, ช่องควบคุม, เส้นขอบ, ตัวอักษร, ตัวอักษรรอง, สีหลัก, สีไล่เฉด
+local function theme(name, light, colors)
+	local keys = { "bg", "card", "control", "border", "text", "muted", "accent", "accent2" }
+	local entry = {
+		success = light and rgb(7, 148, 85) or rgb(50, 213, 131),
+		danger = light and rgb(217, 45, 32) or rgb(249, 112, 102),
+	}
+	local i = 0
+	for hex in string.gmatch(colors, "%x+") do
+		i += 1
+		local n = tonumber(hex, 16)
+		entry[keys[i]] = rgb(n // 65536, n // 256 % 256, n % 256)
+	end
+	Themes[name] = entry
+	table.insert(ThemeOrder, name)
+end
+
+theme("Dark", false, "0C0E12 161920 1F232C 2C313D F0F2F5 949BA8 7F56D9 B692F6")
+theme("Light", true, "F9FAFB FFFFFF F2F4F7 E4E7EC 101828 667085 7F56D9 B692F6")
+theme("Midnight", false, "070B1A 0E1530 172046 263261 E6ECFF 8592C4 4F7DFF 9B5CFF")
+theme("Cyberpunk", false, "0A0A0F 14141C 1F1F2B 3A3A12 FDF9D8 9A9778 FCEE0A 00F0FF")
+theme("Synthwave", false, "150826 211038 2E1850 4A2678 FBE9FF A98BC9 FF2EA6 22D3EE")
+theme("Dracula", false, "1E1F29 282A36 343746 44475A F8F8F2 8A93B8 BD93F9 FF79C6")
+theme("Crimson", false, "0D0607 18090C 261015 45151D FFECEE B98A90 E11D48 FF7A18")
+theme("Emerald", false, "04100C 0A1C15 11291F 1C4232 E7FFF4 7FB39C 10B981 A3E635")
+theme("Matrix", false, "000000 050D05 0A170A 123A12 D4FFD4 5E9E5E 00FF66 00B347")
+theme("Ocean", false, "04121C 092233 0F3048 17486A E3F6FF 7FA9C4 0EA5E9 2DD4BF")
+theme("Sunset", false, "160B14 24121F 34192B 55283F FFF0E8 C09A9C FF6B35 F7418F")
+theme("Gold", false, "0B0A07 16130C 221D12 3D321A FFF6DD AD9F7B D4A629 FFE08A")
+theme("AMOLED", false, "000000 0A0A0A 141414 262626 FFFFFF 8A8A8A FFFFFF 8A8A8A")
+theme("Sakura", true, "FFF5F8 FFFFFF FFE8EF FBCFDC 4A1F2E A0687A EC4899 FB923C")
+
+-- สีตัวอักษรที่อ่านออกบนพื้นสีหลัก
+local function onAccent(color)
+	if color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 0.6 then
+		return rgb(17, 17, 17)
+	end
+	return rgb(255, 255, 255)
+end
+
+local function gradient(rotation)
+	return new("UIGradient", { Rotation = rotation or 0 })
 end
 
 local function corner(radius)
@@ -225,21 +248,38 @@ function Window:_draggable(handle, onStart, onMove, onEnd)
 	end)
 end
 
-function Window:SetTheme(name)
-	local base = Themes[name]
-	if not base then
-		return
-	end
+function Window:_applyTheme(name)
 	self.ThemeName = name
-	for key, value in pairs(base) do
+	for key, value in pairs(Themes[name]) do
 		self._theme[key] = value
 	end
-	self:_repaint()
+	self._theme.onAccent = onAccent(self._theme.accent)
+end
+
+-- เปลี่ยนธีมจะใช้สีหลักของธีมนั้น
+function Window:SetTheme(name)
+	if Themes[name] then
+		self:_applyTheme(name)
+		self:_repaint()
+	end
 end
 
 function Window:SetAccent(color)
+	if color == self._theme.accent then
+		return
+	end
 	self._theme.accent = color
+	self._theme.accent2 = color:Lerp(rgb(255, 255, 255), 0.35)
+	self._theme.onAccent = onAccent(color)
 	self:_repaint()
+end
+
+function Window:GetAccent()
+	return self._theme.accent
+end
+
+function Nova:GetThemes()
+	return table.clone(ThemeOrder)
 end
 
 function Window:SetToggleKey(key)
@@ -363,12 +403,16 @@ function Window:LoadConfig(name)
 		self:Notify({ Title = "โหลดไม่สำเร็จ", Content = tostring(data), Type = "Error" })
 		return false
 	end
-	for flag, value in pairs(data) do
-		local control = self.Flags[flag]
-		if control then
-			pcall(function()
-				control:Set(decode(value))
-			end)
+	-- โหลดค่าสีเป็นรอบสุดท้าย ไม่งั้นการเปลี่ยนธีมจะทับสีหลักที่บันทึกไว้
+	for pass = 1, 2 do
+		for flag, value in pairs(data) do
+			local control = self.Flags[flag]
+			local isColor = type(value) == "table" and value.__type == "Color3"
+			if control and isColor == (pass == 2) then
+				pcall(function()
+					control:Set(decode(value))
+				end)
+			end
 		end
 	end
 	return true
@@ -468,10 +512,10 @@ function Nova:CreateWindow(options)
 	}, Window)
 	env.__NovaWindows[title] = window
 
-	for key, value in pairs(Themes[window.ThemeName]) do
-		window._theme[key] = value
+	window:_applyTheme(window.ThemeName)
+	if options.Accent then
+		window:SetAccent(options.Accent)
 	end
-	window._theme.accent = options.Accent or DEFAULT_ACCENT
 
 	local gui = new("ScreenGui", {
 		Name = "Nova",
@@ -492,6 +536,8 @@ function Nova:CreateWindow(options)
 		Active = true,
 	}, { corner(12), mainStroke })
 	window._main = main
+	local borderGradient = gradient(45)
+	borderGradient.Parent = mainStroke
 
 	local header = new("Frame", {
 		Parent = main,
@@ -530,6 +576,10 @@ function Nova:CreateWindow(options)
 
 	local divider = new("Frame", { Parent = main, Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 1) })
 
+	divider.BackgroundColor3 = rgb(255, 255, 255)
+	local dividerGradient = gradient()
+	dividerGradient.Parent = divider
+
 	local sidebar = new("ScrollingFrame", {
 		Parent = main,
 		Position = UDim2.fromOffset(0, 49),
@@ -564,12 +614,17 @@ function Nova:CreateWindow(options)
 
 	window:_paint(function(theme)
 		main.BackgroundColor3 = theme.bg
-		mainStroke.Color = theme.border
+		mainStroke.Color = rgb(255, 255, 255)
+		borderGradient.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, theme.accent),
+			ColorSequenceKeypoint.new(0.5, theme.border),
+			ColorSequenceKeypoint.new(1, theme.accent2),
+		})
+		dividerGradient.Color = ColorSequence.new(theme.accent, theme.accent2)
 		titleLabel.TextColor3 = theme.text
 		subTitle.TextColor3 = theme.muted
 		minimize.TextColor3 = theme.muted
 		close.TextColor3 = theme.muted
-		divider.BackgroundColor3 = theme.border
 		sideLine.BackgroundColor3 = theme.border
 	end)
 
@@ -627,11 +682,11 @@ function Nova:CreateWindow(options)
 			Font = FONT_BOLD,
 			TextSize = 18,
 			Text = string.match(title, "^[%z\1-\127\194-\244][\128-\191]*") or "N",
-			TextColor3 = rgb(255, 255, 255),
 		}, { corner(23) })
 		window._openButton = open
 		window:_paint(function(theme)
 			open.BackgroundColor3 = theme.accent
+			open.TextColor3 = theme.onAccent
 		end)
 
 		local from, origin, moved
@@ -685,13 +740,15 @@ function Window:AddTab(name)
 	tab._button = tabButton
 	table.insert(self._tabs, tab)
 
-	self:_paint(function(theme)
+	tab._charts = {}
+	function tab._paintButton(theme)
 		local active = self._active == tab
 		tabButton.BackgroundColor3 = theme.control
 		tabButton.BackgroundTransparency = active and 0 or 1
 		tabButton.TextColor3 = active and theme.text or theme.muted
 		page.ScrollBarImageColor3 = theme.border
-	end)
+	end
+	self:_paint(tab._paintButton)
 
 	self:_connect(tabButton.Activated, function()
 		tab:Select()
@@ -708,8 +765,11 @@ function Tab:Select()
 	window:_stopCapture()
 	for _, other in ipairs(window._tabs) do
 		other._page.Visible = other == self
+		other._paintButton(window._theme)
 	end
-	window:_repaint()
+	for _, refresh in ipairs(self._charts) do
+		refresh()
+	end
 end
 
 function Tab:_card(height)
@@ -884,6 +944,9 @@ function Tab:AddChart(options)
 
 	local data, labels = options.Data or {}, options.Labels or {}
 	local columns, axisLabels = {}, {}
+	local step = math.max(2, math.floor(options.Step or 3))
+	local shown, dirty = 0, true
+	local page = self._page
 
 	local function column(i)
 		if not columns[i] then
@@ -896,6 +959,11 @@ function Tab:AddChart(options)
 	end
 
 	local function draw()
+		-- แท็บที่ไม่ได้เปิดอยู่ไม่ต้องสร้างแท่ง รอวาดตอนเปิด
+		if not page.Visible then
+			return
+		end
+		dirty = false
 		local width, tall = math.floor(plot.AbsoluteSize.X), math.floor(plot.AbsoluteSize.Y)
 		local count = 0
 		if #data > 0 and width > 0 and tall > 4 then
@@ -914,22 +982,23 @@ function Tab:AddChart(options)
 				return math.floor(2 + (1 - ratio) * (tall - 4))
 			end
 
-			count = math.ceil(width / 2)
+			count = math.ceil(width / step)
 			local previous = pointY(0)
 			for i = 1, count do
 				local y = pointY(count > 1 and (i - 1) / (count - 1) or 0)
-				local x = (i - 1) * 2
+				local x = (i - 1) * step
 				local part = column(i)
 				part.line.Position = UDim2.fromOffset(x, math.min(y, previous) - 1)
-				part.line.Size = UDim2.fromOffset(2, math.abs(y - previous) + 2)
+				part.line.Size = UDim2.fromOffset(step, math.abs(y - previous) + 2)
 				part.fill.Position = UDim2.fromOffset(x, y)
-				part.fill.Size = UDim2.fromOffset(2, tall - y)
+				part.fill.Size = UDim2.fromOffset(step, tall - y)
 				part.line.Visible, part.fill.Visible = true, true
 				previous = y
 			end
 		else
 			range.Text = #data == 0 and "ไม่มีข้อมูล" or ""
 		end
+		shown = count
 		for i = count + 1, #columns do
 			columns[i].line.Visible, columns[i].fill.Visible = false, false
 		end
@@ -941,9 +1010,10 @@ function Tab:AddChart(options)
 		for _, line in ipairs(grid) do
 			line.BackgroundColor3 = theme.border
 		end
-		for _, part in ipairs(columns) do
-			part.line.BackgroundColor3 = theme.accent
-			part.fill.BackgroundColor3 = theme.accent
+		for i, part in ipairs(columns) do
+			local color = theme.accent:Lerp(theme.accent2, shown > 1 and math.min((i - 1) / (shown - 1), 1) or 0)
+			part.line.BackgroundColor3 = color
+			part.fill.BackgroundColor3 = color
 		end
 		for _, text in ipairs(axisLabels) do
 			text.TextColor3 = theme.muted
@@ -981,11 +1051,17 @@ function Tab:AddChart(options)
 	drawAxis()
 	window:_paint(paint)
 	window:_connect(plot:GetPropertyChangedSignal("AbsoluteSize"), refresh)
+	table.insert(self._charts, function()
+		if dirty then
+			refresh()
+		end
+	end)
 	refresh()
 
 	local control = {}
 	function control:Set(newData, newLabels)
 		data = newData or {}
+		dirty = true
 		if newLabels then
 			labels = newLabels
 			drawAxis()
@@ -1025,10 +1101,10 @@ function Section:AddButton(options)
 		Parent = row,
 		Size = UDim2.fromScale(1, 1),
 		Text = options.Name or "Button",
-		TextColor3 = rgb(255, 255, 255),
 	}, { corner(8) })
 	window:_paint(function(theme)
 		item.BackgroundColor3 = theme.accent
+		item.TextColor3 = theme.onAccent
 	end)
 	window:_connect(item.Activated, function()
 		item.BackgroundTransparency = 0.3
@@ -1070,6 +1146,7 @@ function Section:AddToggle(options)
 		name.TextColor3 = theme.text
 		track.BackgroundColor3 = control.Value and theme.accent or theme.control
 		line.Color = control.Value and theme.accent or theme.border
+		knob.BackgroundColor3 = control.Value and theme.onAccent or rgb(255, 255, 255)
 	end
 	local function place()
 		return UDim2.fromOffset(control.Value and 20 or 2, 2)
@@ -1122,7 +1199,8 @@ function Section:AddSlider(options)
 		Position = UDim2.fromScale(0, 0.5),
 		Size = UDim2.new(1, 0, 0, 6),
 	}, { corner(3) })
-	local fill = new("Frame", { Parent = track }, { corner(3) })
+	local fillGradient = gradient()
+	local fill = new("Frame", { Parent = track, BackgroundColor3 = rgb(255, 255, 255) }, { corner(3), fillGradient })
 	local knob = new("Frame", {
 		Parent = track,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1152,7 +1230,7 @@ function Section:AddSlider(options)
 		name.TextColor3 = theme.text
 		readout.TextColor3 = theme.muted
 		track.BackgroundColor3 = theme.control
-		fill.BackgroundColor3 = theme.accent
+		fillGradient.Color = ColorSequence.new(theme.accent, theme.accent2)
 		line.Color = theme.accent
 		line.Thickness = 2
 	end)
@@ -1305,7 +1383,7 @@ function Section:AddDropdown(options)
 			local on = selected(choice)
 			item.BackgroundColor3 = theme.accent
 			item.BackgroundTransparency = on and 0 or 1
-			item.TextColor3 = on and rgb(255, 255, 255) or theme.text
+			item.TextColor3 = on and theme.onAccent or theme.text
 		end
 	end
 	local function show()

@@ -1,44 +1,60 @@
--- ตัวอย่างการใช้ Nova ครบทุกชิ้นส่วน
+-- ตัวอย่าง Nova Gauge (โครงหน้าปัด สีม่วงนีออน)
 
 -- แบบที่ 1: โหลดจาก GitHub
-local Nova = loadstring(game:HttpGet("https://raw.githubusercontent.com/nonamexxx7/ui-lua-script/main/Nova.lua"))()
+local Nova = loadstring(game:HttpGet("https://raw.githubusercontent.com/nonamexxx7/ui-lua-script/main/gauge/NovaGauge.lua"))()
 
 -- แบบที่ 2: ทดสอบจากโฟลเดอร์ workspace ของ executor (ลบบรรทัดบนแล้วเปิดบรรทัดนี้)
--- local Nova = loadstring(readfile("Nova.lua"))()
+-- local Nova = loadstring(readfile("NovaGauge.lua"))()
 
 local Window = Nova:CreateWindow({
-	Title = "Nova",
-	SubTitle = "Example",
-	Theme = "Dark",
+	Title = "N O V A",
+	SubTitle = "Gauge",
+	Theme = "Neon",
+	RunningLight = true,
 	ToggleKey = Enum.KeyCode.RightShift,
-	ConfigFolder = "Nova",
+	ConfigFolder = "NovaGauge",
 })
 
----------------------------------------------------------------- หน้าภาพรวม
-local Overview = Window:AddTab("ภาพรวม")
+---------------------------------------------------------------- หน้าปัด (อัปเดตวินาทีละครั้งตอนเปิดเมนู)
+local RunService = game:GetService("RunService")
+local LocalPlayer = game:GetService("Players").LocalPlayer
 
-local Stats = Overview:AddStatRow()
-local PlayerCard = Stats:AddCard({ Title = "ผู้เล่นในเซิร์ฟ", Value = #game:GetService("Players"):GetPlayers() })
-Stats:AddCard({ Title = "ยอดเข้าชม", Value = "2.4k", Change = "+12.5%" })
-Stats:AddCard({ Title = "เวลาเฉลี่ย", Value = "4m 12s", Change = "-3.1%" })
-
-local Chart = Overview:AddChart({
-	Title = "สถิติรายสัปดาห์",
-	Data = { 12, 19, 15, 27, 22, 34, 31 },
-	Labels = { "จ", "อ", "พ", "พฤ", "ศ", "ส", "อา" },
+Window:AddGauge({
+	Title = "F P S",
+	Max = 60,
+	Source = function()
+		-- วัดแค่เฟรมเดียวต่อวินาที ไม่ต้องนับทุกเฟรม
+		return math.floor(1 / RunService.RenderStepped:Wait() + 0.5)
+	end,
 })
+Window:AddGauge({
+	Title = "P I N G",
+	Max = 300,
+	Source = function()
+		return math.floor(LocalPlayer:GetNetworkPing() * 1000 + 0.5)
+	end,
+})
+local SliderGauge = Window:AddGauge({ Title = "S P E E D", Max = 100, Value = 48 })
 
-local Actions = Overview:AddSection("การทำงาน")
-Actions:AddButton({
-	Name = "สุ่มข้อมูลกราฟ",
+---------------------------------------------------------------- หน้าหลัก
+local Main = Window:AddTab("หลัก"):AddSection()
+Main:AddToggle({ Name = "วิ่งอัตโนมัติ", Description = "เคลื่อนที่ต่อเนื่อง", Default = true, Flag = "AutoRun" })
+Main:AddToggle({ Name = "โหมดกลางคืน", Description = "ปรับแสงในแมพ", Flag = "Night" })
+Main:AddSlider({
+	Name = "ความเร็ว",
+	Min = 16,
+	Max = 100,
+	Default = 48,
+	Flag = "Speed",
+	Callback = function(value)
+		SliderGauge:Set(value)
+	end,
+})
+Main:AddKeybind({ Name = "ปุ่มลัด", Default = Enum.KeyCode.G, Flag = "Quick" })
+Main:AddButton({
+	Name = "ดำเนินการ",
 	Callback = function()
-		local data = {}
-		for i = 1, 7 do
-			data[i] = math.random(5, 40)
-		end
-		Chart:Set(data)
-		PlayerCard:Set(#game:GetService("Players"):GetPlayers())
-		Window:Notify({ Title = "สำเร็จ", Content = "อัปเดตกราฟแล้ว", Type = "Success" })
+		Window:Notify({ Title = "สำเร็จ", Content = "กดแล้ว", Type = "Success" })
 	end,
 })
 
@@ -51,6 +67,7 @@ local Status = Basic:AddLabel("ยังไม่ได้ทำอะไร")
 
 Basic:AddToggle({
 	Name = "สวิตช์",
+	Description = "คำอธิบายสั้น ๆ ใต้ชื่อ",
 	Default = false,
 	Flag = "DemoToggle",
 	Callback = function(on)
@@ -105,17 +122,20 @@ Lists:AddDropdown({
 local Settings = Window:AddTab("ตั้งค่า")
 
 local Look = Settings:AddSection("หน้าตา")
-Look:AddToggle({
-	Name = "โหมดสว่าง",
-	Default = false,
-	Flag = "LightMode",
-	Callback = function(on)
-		Window:SetTheme(on and "Light" or "Dark")
+local AccentPicker
+Look:AddDropdown({
+	Name = "ธีม",
+	Options = Nova:GetThemes(),
+	Default = "Neon",
+	Flag = "Theme",
+	Callback = function(name)
+		Window:SetTheme(name)
+		AccentPicker:Set(Window:GetAccent(), true)
 	end,
 })
-Look:AddColorPicker({
+AccentPicker = Look:AddColorPicker({
 	Name = "สีหลัก",
-	Default = Color3.fromRGB(127, 86, 217),
+	Default = Window:GetAccent(),
 	Flag = "Accent",
 	Callback = function(color)
 		Window:SetAccent(color)
